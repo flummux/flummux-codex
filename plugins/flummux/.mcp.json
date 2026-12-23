@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "flummux": {
+      "command": "flummux",
+      "args": ["mcp"],
+      "env_vars": ["FLUMMUX", "FLUMMUX_PANE"]
+    }
+  }
+}
