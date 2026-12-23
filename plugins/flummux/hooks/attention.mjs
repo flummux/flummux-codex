@@ -22,12 +22,12 @@ function reservePulse(directory) {
   return true
 }
 
-function duration(event) {
+function duration(event, permissionFlag) {
   switch (event.hook_event_name) {
     case 'Stop':
       return 3
     case 'PermissionRequest':
-      return 10
+      return permissionFlag === '1' ? 10 : undefined
     case 'PreToolUse':
       if (['request_user_input', 'request_user_input_async'].includes(event.tool_name)) return 10
   }
@@ -81,7 +81,8 @@ async function highlight(seconds) {
 try {
   const { FLUMMUX, FLUMMUX_PANE, FLUMMUX_CODEX_HIGHLIGHT } = process.env
   if (FLUMMUX_CODEX_HIGHLIGHT !== '0' && /^.+,\d+$/.test(FLUMMUX) && /^%\d+$/.test(FLUMMUX_PANE)) {
-    const seconds = duration(JSON.parse(readFileSync(0, 'utf8')))
+    const event = JSON.parse(readFileSync(0, 'utf8'))
+    const seconds = duration(event, process.env.FLUMMUX_CODEX_PERMISSION_HIGHLIGHT)
     if (seconds && reservePulse(process.env.PLUGIN_DATA)) await highlight(seconds)
   }
 } catch {
