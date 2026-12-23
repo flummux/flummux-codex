@@ -61,7 +61,12 @@ in `request` instead of `allow`.
   request after initialization. It never answers an approval. Missing pane
   context, refusals and bridge failures are silent. A best-effort limit of
   five attempts per minute is shared across the plugin installation.
-  Only timestamps are stored in the plugin data directory.
+  Repeated Stop events in the same pane on the same server are ignored
+  for three seconds. Questions bypass this cooldown and still count
+  toward the shared limit.
+- The plugin data directory stores timestamps and a hash of the server
+  and pane for recent Stop events. Expired hashes are removed on the next
+  successful reservation and can remain on disk while idle.
 - Floating questions use the skill and Flummux's `prompt-user` and
   `await-prompt` tools. Ask Codex to use them explicitly. This doesn't
   mirror or dismiss Codex's native dialogs. If the box is unavailable,

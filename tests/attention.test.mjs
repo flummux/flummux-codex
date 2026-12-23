@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
+import { nextHistory } from '../plugins/flummux/hooks/pulses.mjs'
 
 const root = resolve('plugins/flummux')
 const { hooks } = JSON.parse(readFileSync(join(root, 'hooks/hooks.json')))
@@ -25,7 +26,7 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
 })
 `, { mode: 0o700 })
 
-  return (event, tool_name, extra = {}) => {
+  const run = (event, tool_name, extra = {}) => {
     const { command, timeout } = hooks[event][0].hooks[0]
     const run = spawnSync('sh', ['-c', command], {
       env: {
@@ -43,6 +44,8 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
     assert.doesNotMatch(lines, /secret/)
     return lines.trim().split('\n').map(line => JSON.parse(line))
   }
+  run.history = () => readFileSync(join(dir, 'data', 'pulses.json'), 'utf8')
+  return run
 }
 
 for (const [event, tool, duration] of [
@@ -68,7 +71,7 @@ test('skip unrelated tools, opt-out and missing pane context', t => {
 
 test('limit repeated attempts across processes', t => {
   const run = fixture(t)
-  for (let i = 0; i < 6; i++) assert.equal(run('Stop').length, 3 * Math.min(i + 1, 5))
+  for (let i = 0; i < 6; i++) assert.equal(run('PreToolUse', 'request_user_input_async').length, 3 * Math.min(i + 1, 5))
 })
 
 test('a stuck bridge does not block Codex', t => {
@@ -89,4 +92,28 @@ test('permission opt-in respects global disable', t => {
   const env = { FLUMMUX_CODEX_PERMISSION_HIGHLIGHT: '1' }
   assert.deepEqual(run('PermissionRequest', 'Bash', { ...env, FLUMMUX_CODEX_HIGHLIGHT: '0' }), [])
   assert.equal(run('PermissionRequest', 'Bash', env)[2].params.arguments.duration, 10)
+})
+
+test('Stop cooldown is local and preserves questions', t => {
+  const run = fixture(t)
+  assert.equal(run('Stop').length, 3)
+  assert.equal(run('Stop').length, 3)
+  assert.equal(run('Stop', undefined, { FLUMMUX_PANE: '%3' }).length, 6)
+  assert.equal(run('Stop', undefined, { FLUMMUX: '/tmp/other,42' }).length, 9)
+  assert.equal(run('PreToolUse', 'request_user_input').length, 12)
+  assert.doesNotMatch(run.history(), /secret|%2|%3|\/tmp|request_user_input/)
+})
+
+test('Stop expires at three seconds without extending on suppression', () => {
+  const first = nextHistory([], 60000, 'a')
+  assert.deepEqual(first, [{ time: 60000, key: 'a' }])
+  assert.equal(nextHistory(first, 62999, 'a'), null)
+  assert.deepEqual(nextHistory(first, 63000, 'a'), [60000, { time: 63000, key: 'a' }])
+  assert.deepEqual(nextHistory(first, 60001, undefined), [...first, 60001])
+})
+
+test('legacy attempts expire at one minute and future entries drop', () => {
+  const old = [1, 2, 3, 4, 5, 90000]
+  assert.equal(nextHistory(old, 60000, 'a'), null)
+  assert.deepEqual(nextHistory(old, 60001, undefined), [2, 3, 4, 5, 60001])
 })

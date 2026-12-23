@@ -1,23 +1,25 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { nextHistory } from './pulses.mjs'
 
 // Flummux counts highlights per connection. Keep a short rolling history
 // across hook processes, without storing pane names or hook payloads.
-function reservePulse(directory) {
+function reservePulse(directory, stopKey) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const file = join(directory, 'pulses.json')
-  const now = Date.now()
-  let times = []
+  let history = []
   try {
-    times = JSON.parse(readFileSync(file, 'utf8')).filter(t => now - t < 60_000 && t <= now)
+    history = JSON.parse(readFileSync(file, 'utf8'))
   } catch (error) {
     if (error.code !== 'ENOENT') throw error
   }
-  if (times.length >= 5) return false
+  const next = nextHistory(history, Date.now(), stopKey)
+  if (!next) return false
   const temp = file + '.' + process.pid
-  writeFileSync(temp, JSON.stringify([...times, now]), { mode: 0o600, flag: 'wx' })
+  writeFileSync(temp, JSON.stringify(next), { mode: 0o600, flag: 'wx' })
   renameSync(temp, file)
   return true
 }
@@ -83,7 +85,10 @@ try {
   if (FLUMMUX_CODEX_HIGHLIGHT !== '0' && /^.+,\d+$/.test(FLUMMUX) && /^%\d+$/.test(FLUMMUX_PANE)) {
     const event = JSON.parse(readFileSync(0, 'utf8'))
     const seconds = duration(event, process.env.FLUMMUX_CODEX_PERMISSION_HIGHLIGHT)
-    if (seconds && reservePulse(process.env.PLUGIN_DATA)) await highlight(seconds)
+    const stopKey = event.hook_event_name === 'Stop'
+      ? createHash('sha256').update(JSON.stringify([FLUMMUX, FLUMMUX_PANE])).digest('hex')
+      : undefined
+    if (seconds && reservePulse(process.env.PLUGIN_DATA, stopKey)) await highlight(seconds)
   }
 } catch {
   // Attention is best effort. Leave the normal Codex UI in control.
