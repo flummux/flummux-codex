@@ -1,0 +1,16 @@
+{
+  "name": "flummux",
+  "version": "0.1.0",
+  "description": "Run and monitor terminal work in Flummux panes and highlight the pane running Codex.",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Flummux",
+    "shortDescription": "Work in visible terminal panes with Codex",
+    "defaultPrompt": [
+      "Show me the available Flummux sessions and panes.",
+      "Run the project tests in a new Flummux pane and report the result."
+    ]
+  }
+}
