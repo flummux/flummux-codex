@@ -50,10 +50,13 @@ keyboard input and returns your answer to the agent. Keep secrets out of
 these boxes. For a confirmation before each question, put `client.prompt`
 in `request` instead of `allow`.
 
-- The Stop hook requests a 3-second pulse. PermissionRequest and matching
-  PreToolUse events for Codex question tools request 10 seconds. These
-  events can occur before a dialog appears, including in headless runs.
-  Set `FLUMMUX_CODEX_HIGHLIGHT=0` before launching Codex to skip them.
+- The Stop hook requests a 3-second pulse. Codex question tools request
+  10 seconds before the dialog appears, including in headless runs.
+- Permission requests are silent by default. Set
+  `FLUMMUX_CODEX_PERMISSION_HIGHLIGHT=1` before launching Codex for a
+  10-second pulse on both manual and automatically reviewed requests.
+  Codex still handles approvals as usual. Setting `FLUMMUX_CODEX_HIGHLIGHT=0`
+  disables all pulses even when permission highlights are enabled.
 - Each hook uses a short-lived MCP connection and sends only a highlight
   request after initialization. It never answers an approval. Missing pane
   context, refusals and bridge failures are silent. A best-effort limit of

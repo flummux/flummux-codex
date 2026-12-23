@@ -47,7 +47,6 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
 
 for (const [event, tool, duration] of [
   ['Stop', undefined, 3],
-  ['PermissionRequest', 'Bash', 10],
   ['PreToolUse', 'request_user_input', 10],
   ['PreToolUse', 'request_user_input_async', 10],
 ]) {
@@ -74,4 +73,20 @@ test('limit repeated attempts across processes', t => {
 
 test('a stuck bridge does not block Codex', t => {
   assert.deepEqual(fixture(t)('Stop', undefined, { STALL: '1' }), [])
+})
+
+test('quiet permissions leave questions available', t => {
+  const run = fixture(t)
+  for (const flag of [undefined, '0', 'true', '', 'yes']) {
+    assert.deepEqual(run('PermissionRequest', 'Bash', { FLUMMUX_CODEX_PERMISSION_HIGHLIGHT: flag }), [])
+  }
+  assert.equal(run('PreToolUse', 'request_user_input')[2].params.arguments.duration, 10)
+  assert.equal(hooks.SubagentStop, undefined)
+})
+
+test('permission opt-in respects global disable', t => {
+  const run = fixture(t)
+  const env = { FLUMMUX_CODEX_PERMISSION_HIGHLIGHT: '1' }
+  assert.deepEqual(run('PermissionRequest', 'Bash', { ...env, FLUMMUX_CODEX_HIGHLIGHT: '0' }), [])
+  assert.equal(run('PermissionRequest', 'Bash', env)[2].params.arguments.duration, 10)
 })
