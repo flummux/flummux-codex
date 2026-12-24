@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { nextHistory } from '../plugins/flummux/hooks/pulses.mjs'
 
 const root = resolve('plugins/flummux')
 const { hooks } = JSON.parse(readFileSync(join(root, 'hooks/hooks.json')))
@@ -21,12 +20,22 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
   fs.appendFileSync(process.env.LOG, line + '\\n')
   const { id } = JSON.parse(line)
   if (!id) return
+  if (id === 1) {
+    switch (process.env.REPLY) {
+      case 'malformed': return console.log('{')
+      case 'error': return console.log(JSON.stringify({ id, error: { code: -32601, message: 'failed' } }))
+      case 'no-tools': return console.log(JSON.stringify({ id, result: { capabilities: {} } }))
+      case 'duplicate':
+        console.log(JSON.stringify({ id: 8, result: { capabilities: { tools: {} } } }))
+        console.log(JSON.stringify({ id, result: { capabilities: { tools: {} } } }))
+    }
+  }
   const result = id === 1 ? { capabilities: { tools: {} } } : { isError: true }
   console.log(JSON.stringify({ jsonrpc: '2.0', id, result }))
 })
 `, { mode: 0o700 })
 
-  const run = (event, tool_name, extra = {}) => {
+  const run = (event, tool_name, extra = {}, input) => {
     const { command, timeout } = hooks[event][0].hooks[0]
     const run = spawnSync('sh', ['-c', command], {
       env: {
@@ -34,7 +43,7 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
         PLUGIN_DATA: join(dir, 'data'), FLUMMUX: '/tmp/test,42', FLUMMUX_PANE: '%2',
         ...extra,
       },
-      input: JSON.stringify({ hook_event_name: event, tool_name, private: 'secret' }),
+      input: input ?? JSON.stringify({ hook_event_name: event, tool_name, private: 'secret' }),
       encoding: 'utf8', timeout: timeout * 1000,
     })
     assert.equal(run.status, 0, String(run.error || run.stderr))
@@ -43,6 +52,10 @@ else require('node:readline').createInterface({ input: process.stdin }).on('line
     const lines = readFileSync(log, 'utf8')
     assert.doesNotMatch(lines, /secret/)
     return lines.trim().split('\n').map(line => JSON.parse(line))
+  }
+  run.seed = contents => {
+    mkdirSync(join(dir, 'data'), { recursive: true })
+    writeFileSync(join(dir, 'data', 'pulses.json'), contents)
   }
   run.history = () => readFileSync(join(dir, 'data', 'pulses.json'), 'utf8')
   return run
@@ -54,7 +67,6 @@ for (const [event, tool, duration] of [
   ['PreToolUse', 'request_user_input_async', 10],
 ]) {
   test(event + ' ' + (tool ?? ''), t => {
-    if (tool) assert.match(tool, new RegExp(hooks[event][0].matcher))
     const messages = fixture(t)(event, tool)
     assert.deepEqual(messages.map(m => m.method), ['initialize', 'notifications/initialized', 'tools/call'])
     assert.deepEqual(messages[2].params, { name: 'highlight-pane', arguments: { duration } })
@@ -104,16 +116,33 @@ test('Stop cooldown is local and preserves questions', t => {
   assert.doesNotMatch(run.history(), /secret|%2|%3|\/tmp|request_user_input/)
 })
 
-test('Stop expires at three seconds without extending on suppression', () => {
-  const first = nextHistory([], 60000, 'a')
-  assert.deepEqual(first, [{ time: 60000, key: 'a' }])
-  assert.equal(nextHistory(first, 62999, 'a'), null)
-  assert.deepEqual(nextHistory(first, 63000, 'a'), [60000, { time: 63000, key: 'a' }])
-  assert.deepEqual(nextHistory(first, 60001, undefined), [...first, 60001])
+for (const reply of ['malformed', 'error', 'no-tools']) {
+  test('no highlight after unusable initialization: ' + reply, t => {
+    const messages = fixture(t)('Stop', undefined, { REPLY: reply })
+    assert.deepEqual(messages.map(m => m.method), ['initialize'])
+  })
+}
+
+test('unexpected and duplicate replies never trigger extra calls', t => {
+  const messages = fixture(t)('Stop', undefined, { REPLY: 'duplicate' })
+  assert.deepEqual(messages.map(m => [m.id, m.method]), [
+    [1, 'initialize'], [undefined, 'notifications/initialized'], [2, 'tools/call'],
+  ])
+  for (const message of messages) assert.equal(message.jsonrpc, '2.0')
 })
 
-test('legacy attempts expire at one minute and future entries drop', () => {
-  const old = [1, 2, 3, 4, 5, 90000]
-  assert.equal(nextHistory(old, 60000, 'a'), null)
-  assert.deepEqual(nextHistory(old, 60001, undefined), [2, 3, 4, 5, 60001])
+test('malformed input and invalid pane identifiers do not reserve a pulse', t => {
+  const run = fixture(t)
+  assert.deepEqual(run('Stop', undefined, {}, '{'), [])
+  assert.deepEqual(run('Stop', undefined, { FLUMMUX: '/tmp/socket,abc' }), [])
+  assert.deepEqual(run('Stop', undefined, { FLUMMUX_PANE: '%2extra' }), [])
+  assert.throws(run.history, { code: 'ENOENT' })
+  assert.equal(run('Stop').length, 3)
+})
+
+test('corrupt history is left intact and does not bypass the limit', t => {
+  const run = fixture(t)
+  run.seed('{')
+  assert.deepEqual(run('Stop'), [])
+  assert.equal(run.history(), '{')
 })

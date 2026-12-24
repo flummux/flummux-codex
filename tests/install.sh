@@ -5,7 +5,19 @@ CODEX_HOME=$(mktemp -d)
 export CODEX_HOME
 trap 'rm -rf "$CODEX_HOME"' EXIT
 codex plugin marketplace add "$PWD" --json
-codex plugin add flummux@flummux --json
+codex plugin add flummux@flummux --json | node --input-type=module -e '
+  import assert from "node:assert/strict"
+  import { readFileSync } from "node:fs"
+  import { join } from "node:path"
+  const { installedPath } = JSON.parse(readFileSync(0))
+  for (const file of [
+    ".codex-plugin/plugin.json", ".mcp.json", "skills/flummux/SKILL.md",
+    "hooks/hooks.json", "hooks/attention.mjs", "hooks/pulses.mjs",
+  ]) {
+    assert.deepEqual(readFileSync(join(installedPath, file)),
+      readFileSync(join("plugins/flummux", file)), file)
+  }
+'
 codex mcp list --json | node --input-type=module -e '
   import assert from "node:assert/strict"
   import { readFileSync } from "node:fs"
