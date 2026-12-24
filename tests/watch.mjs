@@ -6,7 +6,12 @@ import { readdirSync, statSync } from 'node:fs'
 function snapshot() {
   const files = ['README.md', 'AGENTS.md']
   for (const dir of ['plugins', '.agents/plugins', 'tests', '.github/workflows']) {
-    for (const file of readdirSync(dir, { recursive: true })) files.push(dir + '/' + file)
+    try {
+      for (const file of readdirSync(dir, { recursive: true })) files.push(dir + '/' + file)
+    } catch (error) {
+      // A branch switch can remove a watched directory, even mid-scan.
+      if (error.code !== 'ENOENT') throw error
+    }
   }
   return JSON.stringify(files.sort().map(file => [file, statSync(file, { throwIfNoEntry: false })?.mtimeMs]))
 }
