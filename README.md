@@ -93,14 +93,22 @@ plugin only where you trust this access.
 
 ## Development
 
-Run from the repository root.
+From the repository root, run `node tests/watch.mjs` while editing.
+It runs the quick tests immediately and after saves to plugin, marketplace,
+test, workflow and top-level documentation files. Stop it with Ctrl+C.
+For a single run, use `node --test tests/quick/*.test.mjs`.
+
+The **Plugin tests** check runs the full suite on GitHub Actions. To run
+it locally, use Node.js 22 or newer and the Codex CLI on your PATH.
 
 ```sh
-node --test tests/*.test.mjs
+node --test tests/quick/*.test.mjs tests/*.test.mjs
 sh tests/install.sh
 ```
 
-The hook tests use a stand-in bridge. The install check uses a temporary
-CODEX_HOME and verifies the installed MCP server and environment forwarding.
+The quick tests check plugin metadata, hook matchers and pulse history.
+The hook integration tests use a stand-in bridge, including for timeouts
+and malformed replies. The install check uses a temporary `CODEX_HOME`
+and verifies the installed files, MCP server and environment forwarding.
 See the Codex guides for [plugin packaging](https://developers.openai.com/codex/plugins/build)
 and [hook events](https://developers.openai.com/codex/hooks).
