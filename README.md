@@ -29,6 +29,10 @@ Try these requests in Codex.
 - “Run the project tests in a new Flummux split beside Codex. Keep focus here and report the exit status.”
 - “Ask me which suite to run in a floating Flummux box.”
 
+Flummux shows a floating box only when Codex's pane is out of view, even
+if you explicitly request a box. If you can see the pane, Codex asks which
+suite to run in the session and offers the same options.
+
 Inside a pane, the bridge uses the server and pane named by `FLUMMUX`
 and `FLUMMUX_PANE`. Outside Flummux, it may start the default server.
 Use `flummux attach` to view a detached session on that server.
@@ -69,8 +73,9 @@ in `request` instead of `allow`.
   successful reservation and can remain on disk while idle.
 - Floating questions use the skill and Flummux's `prompt-user` and
   `await-prompt` tools. Ask Codex to use them explicitly. This doesn't
-  mirror or dismiss Codex's native dialogs. If the box is unavailable,
-  the skill directs Codex to ask in chat.
+  mirror or dismiss Codex's native dialogs. When the pane is visible,
+  Codex uses its own question tool if available or asks in chat. If
+  Flummux is unavailable, Codex asks in chat.
 
 ## Troubleshooting and permissions
 

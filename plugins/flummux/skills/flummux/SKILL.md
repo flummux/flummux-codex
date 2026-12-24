@@ -37,7 +37,17 @@ id per question, the project folder in title, and a short wait, e.g.
 
     {"id":"suite-1","title":"web","text":"Which tests?","options":[{"label":"Unit"},{"label":"All"}],"allow_text":true,"wait":20,"timeout":120}
 
-For pending, immediately call await-prompt with the same id and wait=20
-until settled. For answered, read chosen as zero-based indexes and include
-any text. If denied, unavailable, dismissed or timed out, leave the decision
-open and ask in Codex. Never infer consent or open duplicate prompts.
+Handle results from both `prompt-user` and `await-prompt` as follows.
+
+- For `pending`, immediately call `await-prompt` with the same id and wait=20.
+  Repeat while pending.
+- For `unanswered` with reason `pane-visible`, Flummux showed no box. Ask
+  the same question with the same options immediately in the Codex session.
+  Use Codex's own question tool if available, otherwise ask in chat. Wait
+  for an answer before proceeding. Do not retry the box for this question
+  or count this result as a refusal, dismissal or answer.
+- For `answered`, read chosen as zero-based indexes and include any text.
+- If denied, unavailable, dismissed or timed out, leave the decision open
+  and ask in Codex.
+
+Never infer consent or open duplicate prompts.
